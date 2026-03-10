@@ -1,11 +1,12 @@
 """
-Face detection module using MTCNN.
+Face detection module using MTCNN (via facenet-pytorch — no TensorFlow required).
 Detects and extracts faces from images.
 """
 
 import cv2
 import numpy as np
-from mtcnn import MTCNN
+import torch
+from facenet_pytorch import MTCNN as FacenetMTCNN   # TF-free MTCNN included in facenet-pytorch
 from typing import Optional, Tuple, Dict
 import logging
 import config
@@ -15,38 +16,63 @@ logger = logging.getLogger(__name__)
 
 
 class FaceDetector:
-    """Face detector using MTCNN."""
-    
+    """Face detector using MTCNN (facenet-pytorch backend)."""
+
     def __init__(self):
-        """Initialize MTCNN face detector."""
+        """Initialize MTCNN face detector using facenet-pytorch (no TensorFlow)."""
         try:
-            # MTCNN 1.0.0+ has simplified API - no constructor parameters needed
-            self.detector = MTCNN()
-            logger.info("MTCNN face detector initialized successfully")
+            device = torch.device(config.MTCNN_DEVICE if hasattr(config, 'MTCNN_DEVICE') else 'cpu')
+            self.detector = FacenetMTCNN(
+                keep_all=True,
+                device=device,
+                thresholds=config.MTCNN_THRESHOLDS if hasattr(config, 'MTCNN_THRESHOLDS') else [0.6, 0.7, 0.7],
+                min_face_size=config.MTCNN_MIN_FACE_SIZE if hasattr(config, 'MTCNN_MIN_FACE_SIZE') else 40,
+            )
+            logger.info("MTCNN face detector (facenet-pytorch) initialized successfully")
         except Exception as e:
             logger.error(f"Failed to initialize MTCNN: {e}")
             raise
-    
+
     def detect_faces(self, image: np.ndarray) -> list:
         """
         Detect all faces in image.
-        
+
         Args:
             image: Input image (BGR format from OpenCV)
-            
+
         Returns:
-            list: List of detected faces with bounding boxes and confidence
+            list: List of detected faces with bounding boxes and confidence,
+                  in the same format as the original mtcnn library:
+                  [{'box': [x, y, w, h], 'confidence': float, 'keypoints': {}}]
         """
         try:
             # Convert BGR to RGB (MTCNN expects RGB)
             rgb_image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
-            
-            # Detect faces
-            detections = self.detector.detect_faces(rgb_image)
-            
+
+            # facenet_pytorch MTCNN returns:
+            #   boxes: ndarray of [x1, y1, x2, y2] per face, or None
+            #   probs: ndarray of confidence per face, or None
+            boxes, probs = self.detector.detect(rgb_image)
+
+            if boxes is None:
+                return []
+
+            detections = []
+            for box, prob in zip(boxes, probs):
+                if prob is None:
+                    continue
+                x1, y1, x2, y2 = (max(0, int(v)) for v in box)
+                w = max(1, x2 - x1)
+                h = max(1, y2 - y1)
+                detections.append({
+                    'box':        [x1, y1, w, h],
+                    'confidence': float(prob),
+                    'keypoints':  {},          # facenet MTCNN.detect() omits landmarks
+                })
+
             logger.debug(f"Detected {len(detections)} face(s)")
             return detections
-            
+
         except Exception as e:
             logger.error(f"Error detecting faces: {e}")
             return []

@@ -1,0 +1,1550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>FaceRecall — Smart Memory Assistant</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet"/>
+<style>
+/* ═══════════════════════════════════════════════════════
+   RESET & VARIABLES
+═══════════════════════════════════════════════════════ */
+*, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+
+:root {
+  --bg:        #0a0f1e;
+  --bg2:       #0f1629;
+  --bg3:       #141d35;
+  --border:    #1e2d50;
+  --cyan:      #00d4ff;
+  --cyan-dim:  rgba(0,212,255,0.12);
+  --cyan-glow: rgba(0,212,255,0.35);
+  --white:     #e8eaf0;
+  --muted:     #7a8cad;
+  --red:       #ff4757;
+  --green:     #2ed573;
+  --orange:    #ffa502;
+  --font-head: 'Syne', sans-serif;
+  --font-mono: 'DM Mono', monospace;
+  --radius:    10px;
+  --shadow:    0 4px 30px rgba(0,0,0,0.6);
+}
+
+body {
+  background: var(--bg);
+  color: var(--white);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ═══════════════════════════════════════════════════════
+   HEADER / TOP BAR
+═══════════════════════════════════════════════════════ */
+header {
+  background: var(--bg2);
+  border-bottom: 1px solid var(--border);
+  padding: 14px 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  backdrop-filter: blur(8px);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.brand-icon {
+  width: 36px; height: 36px;
+  background: var(--cyan-dim);
+  border: 1px solid var(--cyan);
+  border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 18px;
+}
+
+.brand-name {
+  font-family: var(--font-head);
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  color: var(--white);
+}
+
+.brand-name span { color: var(--cyan); }
+
+.live-badge {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(46,213,115,0.12);
+  border: 1px solid var(--green);
+  border-radius: 20px;
+  padding: 4px 12px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--green);
+  letter-spacing: 0.5px;
+}
+
+.live-dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--green);
+  animation: pulse-green 1.5s infinite;
+}
+
+/* Status indicators */
+.status-bar {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+
+.status-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.status-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: background 0.3s;
+}
+.status-dot.ok    { background: var(--green); }
+.status-dot.fail  { background: var(--red);   }
+.status-dot.warn  { background: var(--orange);}
+
+/* ═══════════════════════════════════════════════════════
+   MAIN GRID
+═══════════════════════════════════════════════════════ */
+.dashboard {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 16px;
+  padding: 16px 20px 24px;
+  min-height: calc(100vh - 66px);
+  max-width: 1600px;
+  margin: 0 auto;
+}
+
+/* ═══════════════════════════════════════════════════════
+   PANEL CARD BASE
+═══════════════════════════════════════════════════════ */
+.panel {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.panel-header {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--bg3);
+}
+
+.panel-title {
+  font-family: var(--font-head);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.panel-body {
+  padding: 16px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+}
+
+/* ═══════════════════════════════════════════════════════
+   PANEL 1 — CAMERA
+═══════════════════════════════════════════════════════ */
+.camera-wrapper {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4/3;
+  background: #000;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+
+#cameraVideo {
+  position: absolute;
+  inset: 0;
+  width: 100%; height: 100%;
+  object-fit: cover;
+  display: none; /* hidden, canvas shows the feed */
+}
+
+#cameraCanvas {
+  position: absolute;
+  inset: 0;
+  width: 100%; height: 100%;
+  object-fit: cover;
+}
+
+/* Scanning overlay when no face detected */
+.scan-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 12px;
+  background: rgba(10,15,30,0.7);
+  transition: opacity 0.4s;
+  pointer-events: none;
+}
+.scan-overlay.hidden { opacity: 0; }
+
+.scan-ring {
+  width: 80px; height: 80px;
+  border-radius: 50%;
+  border: 2px dashed var(--cyan);
+  animation: spin 3s linear infinite;
+  opacity: 0.6;
+}
+
+.scan-text {
+  font-size: 11px;
+  color: var(--muted);
+  letter-spacing: 1px;
+}
+
+/* Camera controls */
+.cam-controls {
+  display: flex;
+  gap: 10px;
+}
+
+/* ═══════════════════════════════════════════════════════
+   PANEL 2 — MEMORY (Person Info + History)
+═══════════════════════════════════════════════════════ */
+.person-card {
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  transition: border-color 0.4s;
+}
+.person-card.recognized { border-color: var(--green); }
+
+/* Confidence ring */
+.confidence-ring-wrapper {
+  flex-shrink: 0;
+  position: relative;
+  width: 68px; height: 68px;
+}
+
+.confidence-ring-wrapper svg {
+  width: 100%; height: 100%;
+  transform: rotate(-90deg);
+}
+
+.ring-bg { fill: none; stroke: var(--border); stroke-width: 4; }
+.ring-fg {
+  fill: none;
+  stroke: var(--cyan);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dasharray: 188.5; /* 2π × 30 */
+  stroke-dashoffset: 188.5;
+  transition: stroke-dashoffset 1s ease, stroke 0.4s;
+}
+.ring-fg.recognized { stroke: var(--green); }
+.ring-fg.unknown    { stroke: var(--orange); }
+
+.ring-label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--cyan);
+}
+
+.person-info { flex: 1; min-width: 0; }
+
+.person-name {
+  font-family: var(--font-head);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--white);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.person-role {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 3px;
+}
+
+.person-status {
+  font-size: 11px;
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* Waiting / empty state */
+.waiting-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.waiting-icon {
+  font-size: 36px;
+  opacity: 0.3;
+  animation: float 3s ease-in-out infinite;
+}
+
+/* History list */
+.history-label {
+  font-size: 11px;
+  color: var(--muted);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  max-height: 320px;
+}
+
+.session-card {
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 14px;
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s;
+  animation: fadeInUp 0.3s ease forwards;
+}
+.session-card:hover { border-color: var(--cyan); background: var(--cyan-dim); }
+
+.session-date {
+  font-size: 11px;
+  color: var(--muted);
+  margin-bottom: 5px;
+}
+
+.session-summary-preview {
+  font-size: 13px;
+  color: var(--white);
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.session-card.expanded .session-summary-preview {
+  -webkit-line-clamp: unset;
+  overflow: visible;
+}
+
+.session-transcript {
+  display: none;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.session-card.expanded .session-transcript { display: block; }
+
+/* ═══════════════════════════════════════════════════════
+   PANEL 3 — MIC / AUDIO
+═══════════════════════════════════════════════════════ */
+.record-section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.record-btn {
+  width: 72px; height: 72px;
+  border-radius: 50%;
+  border: 2px solid var(--cyan);
+  background: var(--cyan-dim);
+  color: var(--cyan);
+  font-size: 28px;
+  cursor: pointer;
+  transition: all 0.2s;
+  display: flex; align-items: center; justify-content: center;
+}
+.record-btn:hover { background: rgba(0,212,255,0.25); transform: scale(1.05); }
+.record-btn.recording {
+  border-color: var(--red);
+  background: rgba(255,71,87,0.15);
+  color: var(--red);
+  animation: pulse-red 1s infinite;
+}
+
+.record-timer {
+  font-family: var(--font-mono);
+  font-size: 24px;
+  font-weight: 500;
+  color: var(--white);
+  letter-spacing: 2px;
+}
+
+.record-status {
+  font-size: 11px;
+  color: var(--muted);
+  letter-spacing: 0.5px;
+}
+
+/* Text areas */
+.text-area-label {
+  font-size: 11px;
+  color: var(--muted);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+
+textarea.output-box {
+  width: 100%;
+  min-height: 90px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--white);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  padding: 10px 12px;
+  resize: vertical;
+  line-height: 1.6;
+  transition: border-color 0.2s;
+}
+textarea.output-box:focus { outline: none; border-color: var(--cyan); }
+textarea.output-box::placeholder { color: var(--muted); }
+
+.summary-output-card {
+  background: var(--bg);
+  border: 1px solid var(--green);
+  border-radius: 8px;
+  padding: 14px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--white);
+  display: none;
+  animation: fadeInUp 0.4s ease;
+  white-space: pre-wrap;
+}
+
+/* ═══════════════════════════════════════════════════════
+   BUTTONS
+═══════════════════════════════════════════════════════ */
+.btn {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.5px;
+  padding: 9px 18px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: all 0.2s;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: var(--cyan);
+  color: #000;
+  border-color: var(--cyan);
+  font-weight: 600;
+}
+.btn-primary:hover:not(:disabled) { background: #00bcee; }
+
+.btn-outline {
+  background: transparent;
+  color: var(--cyan);
+  border-color: var(--cyan);
+}
+.btn-outline:hover:not(:disabled) { background: var(--cyan-dim); }
+
+.btn-danger {
+  background: transparent;
+  color: var(--red);
+  border-color: var(--red);
+}
+.btn-danger:hover:not(:disabled) { background: rgba(255,71,87,0.12); }
+
+.btn-success {
+  background: var(--green);
+  color: #000;
+  border-color: var(--green);
+  font-weight: 600;
+}
+.btn-success:hover:not(:disabled) { background: #25c060; }
+
+.btn-sm { padding: 6px 12px; font-size: 11px; }
+
+/* ═══════════════════════════════════════════════════════
+   REGISTER MODAL
+═══════════════════════════════════════════════════════ */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.75);
+  backdrop-filter: blur(6px);
+  z-index: 200;
+  display: none;
+  align-items: center;
+  justify-content: center;
+}
+.modal-overlay.open { display: flex; }
+
+.modal {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  width: min(520px, 95vw);
+  padding: 28px;
+  box-shadow: var(--shadow);
+  animation: slideIn 0.3s ease;
+}
+
+.modal-title {
+  font-family: var(--font-head);
+  font-size: 20px;
+  font-weight: 700;
+  margin-bottom: 20px;
+}
+
+.modal-title span { color: var(--cyan); }
+
+.form-group {
+  margin-bottom: 16px;
+}
+
+.form-label {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+
+.form-input {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--white);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  padding: 10px 14px;
+  transition: border-color 0.2s;
+}
+.form-input:focus { outline: none; border-color: var(--cyan); }
+
+/* Capture preview */
+.capture-preview {
+  width: 100%;
+  aspect-ratio: 4/3;
+  background: #000;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  overflow: hidden;
+  position: relative;
+  margin-bottom: 12px;
+}
+
+#modalVideo, #capturePreviewImg {
+  width: 100%; height: 100%;
+  object-fit: cover;
+}
+
+#capturePreviewImg { display: none; }
+
+.modal-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+
+/* ═══════════════════════════════════════════════════════
+   TOAST NOTIFICATIONS
+═══════════════════════════════════════════════════════ */
+.toast-container {
+  position: fixed;
+  top: 80px;
+  right: 24px;
+  z-index: 300;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.toast {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--cyan);
+  border-radius: 8px;
+  padding: 12px 16px;
+  max-width: 300px;
+  font-size: 13px;
+  color: var(--white);
+  box-shadow: var(--shadow);
+  animation: slideInRight 0.3s ease, fadeOut 0.4s ease 3.6s forwards;
+  pointer-events: all;
+}
+.toast.success { border-left-color: var(--green); }
+.toast.error   { border-left-color: var(--red);   }
+.toast.warning { border-left-color: var(--orange); }
+
+.toast-title {
+  font-family: var(--font-head);
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 3px;
+}
+
+/* ═══════════════════════════════════════════════════════
+   LOADER / SPINNER
+═══════════════════════════════════════════════════════ */
+.spinner {
+  width: 18px; height: 18px;
+  border: 2px solid var(--border);
+  border-top-color: var(--cyan);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  display: inline-block;
+}
+
+/* ═══════════════════════════════════════════════════════
+   KEYFRAME ANIMATIONS
+═══════════════════════════════════════════════════════ */
+@keyframes spin         { to { transform: rotate(360deg); } }
+@keyframes pulse-green  { 0%,100% { box-shadow: 0 0 0 0 rgba(46,213,115,.5); } 50% { box-shadow: 0 0 0 6px rgba(46,213,115,0); } }
+@keyframes pulse-red    { 0%,100% { box-shadow: 0 0 0 0 rgba(255,71,87,.5);  } 50% { box-shadow: 0 0 0 8px rgba(255,71,87,0);  } }
+@keyframes float        { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+@keyframes fadeInUp     { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
+@keyframes slideIn      { from { opacity:0; transform:scale(.95); } to { opacity:1; transform:scale(1); } }
+@keyframes slideInRight { from { opacity:0; transform:translateX(20px); } to { opacity:1; transform:translateX(0); } }
+@keyframes fadeOut      { from { opacity:1; } to { opacity:0; pointer-events:none; } }
+
+/* ═══════════════════════════════════════════════════════
+   SCROLLBAR
+═══════════════════════════════════════════════════════ */
+::-webkit-scrollbar         { width: 5px; }
+::-webkit-scrollbar-track   { background: var(--bg); }
+::-webkit-scrollbar-thumb   { background: var(--border); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+
+/* ═══════════════════════════════════════════════════════
+   RESPONSIVE
+═══════════════════════════════════════════════════════ */
+@media (max-width: 1100px) {
+  .dashboard { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 700px) {
+  .dashboard { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════════════
+  HEADER
+══════════════════════════════════════════════════════ -->
+<header>
+  <div class="brand">
+    <div class="brand-icon">🧠</div>
+    <div class="brand-name">Face<span>Recall</span></div>
+    <div class="live-badge">
+      <div class="live-dot"></div>
+      LIVE
+    </div>
+  </div>
+
+  <!-- Status bar — refreshes from /health every 30s -->
+  <div class="status-bar">
+    <div class="status-item">
+      <div class="status-dot" id="dotWhisper"></div>
+      Whisper
+    </div>
+    <div class="status-item">
+      <div class="status-dot" id="dotGroq"></div>
+      Groq
+    </div>
+    <div class="status-item">
+      <div class="status-dot" id="dotMongo"></div>
+      MongoDB
+    </div>
+    <button class="btn btn-outline btn-sm" onclick="openRegisterModal()">＋ Register Person</button>
+  </div>
+</header>
+
+<!-- ═══════════════════════════════════════════════════
+  MAIN 3-PANEL DASHBOARD
+══════════════════════════════════════════════════════ -->
+<div class="dashboard">
+
+  <!-- ─────────────────────────────────────────
+    PANEL 1 — CAMERA
+  ───────────────────────────────────────────── -->
+  <div class="panel">
+    <div class="panel-header">
+      <span class="panel-title">📷 Live Camera</span>
+      <span id="camStatusLabel" style="font-size:11px;color:var(--muted);">initializing…</span>
+    </div>
+    <div class="panel-body">
+      <!-- Webcam canvas with bounding box overlay -->
+      <div class="camera-wrapper">
+        <video id="cameraVideo" autoplay playsinline muted></video>
+        <canvas id="cameraCanvas"></canvas>
+        <!-- Scanning overlay (shown when no face) -->
+        <div class="scan-overlay" id="scanOverlay">
+          <div class="scan-ring"></div>
+          <div class="scan-text">SCANNING FOR FACE</div>
+        </div>
+      </div>
+
+      <!-- Controls -->
+      <div class="cam-controls">
+        <button class="btn btn-outline" onclick="startCamera()" id="btnStartCam">▶ Start Camera</button>
+        <button class="btn btn-danger"  onclick="stopCamera()"  id="btnStopCam" disabled>■ Stop</button>
+      </div>
+
+      <!-- Scan interval indicator -->
+      <div style="font-size:11px;color:var(--muted);">
+        Auto-recognizing every <strong style="color:var(--cyan)">1.5s</strong>
+        &nbsp;|&nbsp; <span id="scanCountLabel">0 scans</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ─────────────────────────────────────────
+    PANEL 2 — MEMORY
+  ───────────────────────────────────────────── -->
+  <div class="panel">
+    <div class="panel-header">
+      <span class="panel-title">🗂 Memory</span>
+      <button class="btn btn-sm btn-outline" id="btnRefreshHistory" onclick="refreshHistory()" disabled>↻ Refresh</button>
+    </div>
+    <div class="panel-body">
+
+      <!-- Person recognition card -->
+      <div class="person-card" id="personCard">
+        <!-- Confidence ring SVG -->
+        <div class="confidence-ring-wrapper">
+          <svg viewBox="0 0 68 68">
+            <circle class="ring-bg" cx="34" cy="34" r="30"/>
+            <circle class="ring-fg" cx="34" cy="34" r="30" id="confRing"/>
+          </svg>
+          <div class="ring-label" id="confLabel">–</div>
+        </div>
+
+        <!-- Waiting state (default) -->
+        <div id="waitingState" class="waiting-state" style="flex:1;padding:0;">
+          <div class="waiting-icon">👤</div>
+          <div>Awaiting Recognition…</div>
+          <div style="font-size:11px;color:var(--muted);margin-top:4px;">Point camera at a registered face</div>
+        </div>
+
+        <!-- Recognized state (hidden by default) -->
+        <div id="recognizedState" class="person-info" style="display:none;">
+          <div class="person-name" id="displayName">—</div>
+          <div class="person-role" id="displayRole">—</div>
+          <div class="person-status">
+            <span id="recStatusDot" style="width:8px;height:8px;border-radius:50%;background:var(--green);display:inline-block;"></span>
+            <span id="recStatusText" style="font-size:11px;color:var(--green);">Recognized</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- History list -->
+      <div class="history-label">Past Sessions</div>
+      <div id="historyList" class="history-list">
+        <div class="waiting-state">
+          <div class="waiting-icon" style="font-size:28px;">📋</div>
+          <div>No session history yet</div>
+          <div style="font-size:11px;color:var(--muted);margin-top:4px;">Recognize a person to see past conversations</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ─────────────────────────────────────────
+    PANEL 3 — MIC / AUDIO
+  ───────────────────────────────────────────── -->
+  <div class="panel">
+    <div class="panel-header">
+      <span class="panel-title">🎙 Conversation</span>
+      <span id="micPersonLabel" style="font-size:11px;color:var(--muted);">No person selected</span>
+    </div>
+    <div class="panel-body">
+
+      <!-- Record widget -->
+      <div class="record-section">
+        <button class="record-btn" id="recordBtn" onclick="toggleRecording()">🎙</button>
+        <div class="record-timer" id="recordTimer">00:00</div>
+        <div class="record-status" id="recordStatus">Press to start recording</div>
+      </div>
+
+      <!-- Transcript output -->
+      <div>
+        <div class="text-area-label">Transcript</div>
+        <textarea class="output-box" id="transcriptBox" placeholder="Transcript will appear here after recording…" rows="5"></textarea>
+        <div style="display:flex;gap:8px;margin-top:8px;">
+          <button class="btn btn-outline btn-sm" id="btnTranscribe" onclick="transcribeAudio()" disabled>⚡ Transcribe</button>
+          <button class="btn btn-danger btn-sm"  onclick="clearTranscript()">✕ Clear</button>
+        </div>
+      </div>
+
+      <!-- Summary output -->
+      <div>
+        <div class="text-area-label">AI Summary</div>
+        <div class="summary-output-card" id="summaryCard">—</div>
+        <div id="summaryPlaceholder" style="font-size:12px;color:var(--muted);padding:10px 0;">
+          AI summary will appear here after transcription…
+        </div>
+        <div style="display:flex;gap:8px;margin-top:8px;">
+          <button class="btn btn-primary btn-sm" id="btnSummarize" onclick="summarizeAndSave()" disabled>🧠 Summarize & Save</button>
+          <span id="savingIndicator" style="display:none;align-items:center;gap:6px;font-size:11px;color:var(--muted);">
+            <span class="spinner"></span> Saving…
+          </span>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+</div><!-- /.dashboard -->
+
+
+<!-- ═══════════════════════════════════════════════════
+  REGISTER MODAL
+══════════════════════════════════════════════════════ -->
+<div class="modal-overlay" id="registerModal">
+  <div class="modal">
+    <div class="modal-title">Register <span>New Person</span></div>
+
+    <div class="form-group">
+      <label class="form-label" for="regName">Full Name *</label>
+      <input class="form-input" type="text" id="regName" placeholder="e.g. Dr. Sarah Connor"/>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label" for="regRole">Role / Title</label>
+      <input class="form-input" type="text" id="regRole" placeholder="e.g. Cardiologist"/>
+    </div>
+
+    <div class="capture-preview">
+      <video id="modalVideo" autoplay playsinline muted></video>
+      <img id="capturePreviewImg" alt="Captured face snapshot"/>
+    </div>
+
+    <div style="display:flex;gap:10px;margin-bottom:12px;">
+      <button class="btn btn-outline" onclick="captureSnapshot()">📸 Capture Snapshot</button>
+      <button class="btn btn-danger btn-sm" onclick="retakeSnapshot()" id="btnRetake" disabled>↺ Retake</button>
+    </div>
+
+    <canvas id="captureCanvas" style="display:none;"></canvas>
+
+    <div id="registerStatusMsg" style="font-size:12px;color:var(--muted);min-height:18px;"></div>
+
+    <div class="modal-actions">
+      <button class="btn btn-danger"   onclick="closeRegisterModal()">Cancel</button>
+      <button class="btn btn-success"  onclick="submitRegistration()" id="btnSubmitReg" disabled>
+        Register Person
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════
+  TOAST CONTAINER
+══════════════════════════════════════════════════════ -->
+<div class="toast-container" id="toastContainer"></div>
+
+
+<!-- ═══════════════════════════════════════════════════
+  JAVASCRIPT
+══════════════════════════════════════════════════════ -->
+<script>
+// ─── CONFIG ────────────────────────────────────────────────────────────────
+const API = 'http://localhost:8000';  // FastAPI server URL
+
+// ─── STATE ──────────────────────────────────────────────────────────────────
+let cameraStream     = null;
+let recognizeTimer   = null;
+let scanCount        = 0;
+let currentPersonId  = null;
+let currentPersonName= null;
+let mediaRecorder    = null;
+let audioChunks      = [];
+let recordingTimer   = null;
+let recordingSeconds = 0;
+let audioBlob        = null;
+let snapshotDataUrl  = null;
+let modalStream      = null;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// HEALTH CHECK  — poll every 30 s
+// ─────────────────────────────────────────────────────────────────────────────
+async function checkHealth() {
+  try {
+    const res  = await fetch(`${API}/health`);
+    const json = await res.json();
+    const m    = json.data?.models || {};
+    setDot('dotWhisper', m.whisper === 'ready');
+    setDot('dotGroq',    m.groq    === 'ready');
+    setDot('dotMongo',   m.mongodb === 'ready');
+  } catch {
+    ['dotWhisper','dotGroq','dotMongo'].forEach(id => setDot(id, false));
+  }
+}
+
+function setDot(id, ok) {
+  const el = document.getElementById(id);
+  el.className = 'status-dot ' + (ok ? 'ok' : 'fail');
+}
+
+checkHealth();
+setInterval(checkHealth, 30_000);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CAMERA + FACE RECOGNITION
+// ─────────────────────────────────────────────────────────────────────────────
+async function startCamera() {
+  try {
+    cameraStream = await navigator.mediaDevices.getUserMedia({
+      video: { width: 640, height: 480, facingMode: 'user' },
+      audio: false,
+    });
+    const video     = document.getElementById('cameraVideo');
+    const canvas    = document.getElementById('cameraCanvas');
+    video.srcObject = cameraStream;
+    await video.play();
+
+    // Match canvas size to video
+    video.onloadedmetadata = () => {
+      canvas.width  = video.videoWidth;
+      canvas.height = video.videoHeight;
+      drawVideoLoop(video, canvas);
+    };
+
+    document.getElementById('btnStartCam').disabled = true;
+    document.getElementById('btnStopCam').disabled  = false;
+    document.getElementById('camStatusLabel').textContent = '● Active';
+    document.getElementById('camStatusLabel').style.color  = 'var(--green)';
+
+    // Start recognition loop every 1.5 s
+    recognizeTimer = setInterval(() => recognizeFrame(video, canvas), 1500);
+    toast('Camera started', 'success');
+  } catch(e) {
+    toast('Camera error: ' + e.message, 'error');
+  }
+}
+
+function stopCamera() {
+  if (cameraStream) {
+    cameraStream.getTracks().forEach(t => t.stop());
+    cameraStream = null;
+  }
+  clearInterval(recognizeTimer);
+  document.getElementById('btnStartCam').disabled = false;
+  document.getElementById('btnStopCam').disabled  = true;
+  document.getElementById('camStatusLabel').textContent = '◌ Stopped';
+  document.getElementById('camStatusLabel').style.color  = 'var(--muted)';
+  // Clear canvas
+  const canvas = document.getElementById('cameraCanvas');
+  const ctx    = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  showScanOverlay(true);
+  resetPersonCard();
+}
+
+// Continuously mirror video to canvas (so we can draw on top)
+function drawVideoLoop(video, canvas) {
+  const ctx = canvas.getContext('2d');
+  function loop() {
+    if (!cameraStream) return;
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+}
+
+async function recognizeFrame(video, canvas) {
+  if (!cameraStream || video.readyState < 2) return;
+
+  scanCount++;
+  document.getElementById('scanCountLabel').textContent = `${scanCount} scans`;
+
+  // Capture frame from canvas
+  const tempCanvas = document.createElement('canvas');
+  tempCanvas.width  = canvas.width;
+  tempCanvas.height = canvas.height;
+  tempCanvas.getContext('2d').drawImage(video, 0, 0);
+  const base64 = tempCanvas.toDataURL('image/jpeg', 0.7);
+
+  try {
+    const res  = await fetch(`${API}/api/face/recognize`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ image_base64: base64 }),
+    });
+    const json = await res.json();
+    if (!json.success) return;
+
+    const d = json.data;
+
+    if (d.recognized) {
+      // Draw annotated frame (with bounding box from server)
+      if (d.annotated_frame) {
+        const img       = new Image();
+        img.onload      = () => {
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        };
+        img.src = 'data:image/jpeg;base64,' + d.annotated_frame;
+      }
+
+      showScanOverlay(false);
+      updatePersonCard(d.name, d.role, d.confidence, d.person_id);
+
+      // Load history if person changed
+      if (d.person_id && d.person_id !== currentPersonId) {
+        currentPersonId   = d.person_id;
+        currentPersonName = d.name;
+        loadHistory(d.person_id);
+        updateMicPersonLabel(d.name);
+      }
+    } else {
+      showScanOverlay(true);
+      resetPersonCard();
+    }
+  } catch(e) {
+    // Silently ignore scan errors (network hiccups)
+  }
+}
+
+function showScanOverlay(show) {
+  document.getElementById('scanOverlay').classList.toggle('hidden', !show);
+}
+
+function updatePersonCard(name, role, confidence, personId) {
+  document.getElementById('waitingState').style.display    = 'none';
+  document.getElementById('recognizedState').style.display = '';
+
+  document.getElementById('displayName').textContent = name;
+  document.getElementById('displayRole').textContent = role || 'No role specified';
+  document.getElementById('personCard').classList.add('recognized');
+
+  // Animate confidence ring
+  const pct    = Math.max(0, Math.min(1, confidence));
+  const circ   = 188.5; // 2π × 30
+  const offset = circ - (circ * pct);
+  const ring   = document.getElementById('confRing');
+  ring.style.strokeDashoffset = offset;
+  ring.className = 'ring-fg ' + (pct >= 0.85 ? 'recognized' : 'unknown');
+  document.getElementById('confLabel').textContent = Math.round(pct * 100) + '%';
+}
+
+function resetPersonCard() {
+  document.getElementById('waitingState').style.display    = '';
+  document.getElementById('recognizedState').style.display = 'none';
+  document.getElementById('personCard').classList.remove('recognized');
+  document.getElementById('confRing').style.strokeDashoffset = 188.5;
+  document.getElementById('confLabel').textContent = '–';
+  currentPersonId   = null;
+  currentPersonName = null;
+  updateMicPersonLabel(null);
+  document.getElementById('btnRefreshHistory').disabled = true;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// HISTORY
+// ─────────────────────────────────────────────────────────────────────────────
+async function loadHistory(personId) {
+  const list = document.getElementById('historyList');
+  list.innerHTML = `<div style="display:flex;gap:8px;align-items:center;color:var(--muted);font-size:12px;">
+    <span class="spinner"></span> Loading history…
+  </div>`;
+
+  document.getElementById('btnRefreshHistory').disabled = false;
+
+  try {
+    const res  = await fetch(`${API}/api/person/${personId}/history`);
+    const json = await res.json();
+
+    if (!json.success || json.data.length === 0) {
+      list.innerHTML = `<div class="waiting-state">
+        <div class="waiting-icon" style="font-size:28px;">📋</div>
+        <div>No sessions yet</div>
+        <div style="font-size:11px;color:var(--muted);margin-top:4px;">Record a conversation to begin</div>
+      </div>`;
+      return;
+    }
+
+    list.innerHTML = '';
+    json.data.forEach(s => {
+      const card = document.createElement('div');
+      card.className = 'session-card';
+      const dateStr  = new Date(s.date).toLocaleString();
+      card.innerHTML = `
+        <div class="session-date">📅 ${dateStr}</div>
+        <div class="session-summary-preview">${escHtml(s.summary)}</div>
+        <div class="session-transcript"><strong>Transcript:</strong><br>${escHtml(s.transcript)}</div>
+      `;
+      card.onclick = () => card.classList.toggle('expanded');
+      list.appendChild(card);
+    });
+  } catch(e) {
+    list.innerHTML = `<div style="font-size:12px;color:var(--red);">Failed to load history: ${e.message}</div>`;
+  }
+}
+
+function refreshHistory() {
+  if (currentPersonId) loadHistory(currentPersonId);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MIC RECORDING
+// ─────────────────────────────────────────────────────────────────────────────
+function updateMicPersonLabel(name) {
+  document.getElementById('micPersonLabel').textContent = name
+    ? `🟢 Linked to: ${name}`
+    : 'No person selected';
+  document.getElementById('micPersonLabel').style.color = name ? 'var(--green)' : 'var(--muted)';
+}
+
+async function toggleRecording() {
+  if (mediaRecorder && mediaRecorder.state === 'recording') {
+    stopRecording();
+  } else {
+    startRecording();
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// WAV ENCODER  — converts any AudioBuffer to a .wav Blob (no ffmpeg needed)
+// Works on the raw PCM data decoded by the browser's own Web Audio API,
+// so it doesn't matter what format MediaRecorder used.
+// ─────────────────────────────────────────────────────────────────────────────
+function audioBufferToWavBlob(buffer) {
+  const numChannels = 1;        // mono — optimal for Whisper
+  const sampleRate  = 16000;    // 16 kHz — Whisper's native rate
+  const bitsPerSamp = 16;
+  const bytesPerSamp = bitsPerSamp / 8;
+
+  // Re-sample + down-mix to mono 16 kHz using OfflineAudioContext
+  // (We do this inside the calling async fn via decodeAudioData + OfflineAudioContext)
+  const samples = buffer.getChannelData(0);  // already resampled by caller
+  const dataLen = samples.length * bytesPerSamp;
+  const wavLen  = 44 + dataLen;
+  const wav     = new ArrayBuffer(wavLen);
+  const view    = new DataView(wav);
+
+  function writeStr(off, s) { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); }
+  writeStr(0,  'RIFF');
+  view.setUint32(4,  wavLen - 8, true);
+  writeStr(8,  'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);          // PCM chunk size
+  view.setUint16(20, 1,  true);          // PCM format
+  view.setUint16(22, numChannels, true);
+  view.setUint32(24, sampleRate,  true);
+  view.setUint32(28, sampleRate * numChannels * bytesPerSamp, true);
+  view.setUint16(32, numChannels * bytesPerSamp, true);
+  view.setUint16(34, bitsPerSamp, true);
+  writeStr(36, 'data');
+  view.setUint32(40, dataLen, true);
+
+  let offset = 44;
+  for (let i = 0; i < samples.length; i++) {
+    const s = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+    offset += 2;
+  }
+  return new Blob([wav], { type: 'audio/wav' });
+}
+
+async function rawBlobToWavBlob(rawBlob) {
+  // Decode whatever the browser recorded (webm/ogg/mp4) → PCM AudioBuffer
+  const arrayBuffer = await rawBlob.arrayBuffer();
+  const ac = new AudioContext();
+  const decoded = await ac.decodeAudioData(arrayBuffer);
+  await ac.close();
+
+  // Resample to mono 16 kHz using OfflineAudioContext
+  const targetRate = 16000;
+  const frames     = Math.ceil(decoded.duration * targetRate);
+  const off        = new OfflineAudioContext(1, frames, targetRate);
+  const src        = off.createBufferSource();
+  src.buffer       = decoded;
+  src.connect(off.destination);
+  src.start(0);
+  const resampled  = await off.startRendering();
+  return audioBufferToWavBlob(resampled);
+}
+
+async function startRecording() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    audioChunks  = [];
+    audioBlob    = null;
+
+    // Use whatever MIME the browser supports — we convert to WAV before sending
+    const mimeType =
+      MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' :
+      MediaRecorder.isTypeSupported('audio/webm')             ? 'audio/webm'             :
+      MediaRecorder.isTypeSupported('audio/ogg;codecs=opus')  ? 'audio/ogg;codecs=opus'  :
+      'audio/mp4';
+
+    mediaRecorder = new MediaRecorder(stream, { mimeType });
+    mediaRecorder.ondataavailable = e => { if (e.data.size > 0) audioChunks.push(e.data); };
+    mediaRecorder.onstop = () => {
+      // Store the raw blob; transcribeAudio() will convert it to WAV
+      audioBlob = new Blob(audioChunks, { type: mimeType });
+      stream.getTracks().forEach(t => t.stop());
+      document.getElementById('btnTranscribe').disabled = false;
+      document.getElementById('recordStatus').textContent =
+        `Recording ready (${(audioBlob.size / 1024).toFixed(1)} KB) — click Transcribe`;
+    };
+
+    mediaRecorder.start(250);
+
+    const btn = document.getElementById('recordBtn');
+    btn.classList.add('recording');
+    btn.textContent = '⏹';
+    document.getElementById('recordStatus').textContent = 'Recording…';
+    recordingSeconds = 0;
+    clearInterval(recordingTimer);
+    recordingTimer = setInterval(() => {
+      recordingSeconds++;
+      const m = String(Math.floor(recordingSeconds / 60)).padStart(2, '0');
+      const s = String(recordingSeconds % 60).padStart(2, '0');
+      document.getElementById('recordTimer').textContent = `${m}:${s}`;
+    }, 1000);
+
+  } catch(e) {
+    toast('Microphone error: ' + e.message, 'error');
+  }
+}
+
+function stopRecording() {
+  if (mediaRecorder && mediaRecorder.state === 'recording') {
+    mediaRecorder.stop();
+    clearInterval(recordingTimer);
+    const btn = document.getElementById('recordBtn');
+    btn.classList.remove('recording');
+    btn.textContent = '🎙';
+    document.getElementById('recordStatus').textContent = 'Processing audio…';
+  }
+}
+
+async function transcribeAudio() {
+  if (!audioBlob) { toast('No recorded audio', 'warning'); return; }
+
+  const btn = document.getElementById('btnTranscribe');
+  btn.disabled  = true;
+  btn.innerHTML = '<span class="spinner"></span> Converting to WAV…';
+  document.getElementById('transcriptBox').value = '';
+
+  let wavBlob;
+  try {
+    // Always convert to WAV in-browser using Web Audio API (no ffmpeg needed)
+    wavBlob = await rawBlobToWavBlob(audioBlob);
+    document.getElementById('recordStatus').textContent =
+      `WAV ready (${(wavBlob.size / 1024).toFixed(1)} KB) — sending to Whisper…`;
+  } catch(e) {
+    toast('Audio conversion failed: ' + e.message, 'error');
+    btn.disabled  = false;
+    btn.innerHTML = '⚡ Transcribe';
+    return;
+  }
+
+  btn.innerHTML = '<span class="spinner"></span> Transcribing…';
+
+  const formData = new FormData();
+  formData.append('audio', wavBlob, 'recording.wav');
+
+  try {
+    const res  = await fetch(`${API}/api/audio/transcribe`, { method: 'POST', body: formData });
+    const json = await res.json();
+
+    if (json.success) {
+      document.getElementById('transcriptBox').value = json.data.transcript;
+      document.getElementById('btnSummarize').disabled = false;
+      toast('Transcription complete', 'success');
+    } else {
+      toast('Transcription error: ' + json.error, 'error');
+    }
+  } catch(e) {
+    toast('Network error: ' + e.message, 'error');
+  } finally {
+    btn.disabled  = false;
+    btn.innerHTML = '⚡ Transcribe';
+  }
+}
+
+function clearTranscript() {
+  document.getElementById('transcriptBox').value = '';
+  document.getElementById('summaryCard').style.display     = 'none';
+  document.getElementById('summaryPlaceholder').style.display = '';
+  document.getElementById('btnSummarize').disabled = true;
+  document.getElementById('btnTranscribe').disabled = true;
+  audioBlob = null;
+  document.getElementById('recordTimer').textContent = '00:00';
+  document.getElementById('recordStatus').textContent = 'Press to start recording';
+  toast('Cleared', 'success');
+}
+
+async function summarizeAndSave() {
+  const transcript = document.getElementById('transcriptBox').value.trim();
+  if (!transcript) { toast('Transcript is empty', 'warning'); return; }
+
+  const btn = document.getElementById('btnSummarize');
+  btn.disabled  = true;
+  btn.innerHTML = '<span class="spinner"></span> Summarizing…';
+  document.getElementById('savingIndicator').style.display = 'flex';
+
+  try {
+    const body = {
+      transcript,
+      person_id:   currentPersonId   || null,
+      person_name: currentPersonName || null,
+    };
+
+    const res  = await fetch(`${API}/api/audio/summarize`, {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify(body),
+    });
+    const json = await res.json();
+
+    if (json.success) {
+      document.getElementById('summaryPlaceholder').style.display = 'none';
+      const card = document.getElementById('summaryCard');
+      card.style.display = 'block';
+      card.textContent   = json.data.summary;
+
+      if (json.data.saved) {
+        toast(`Summary saved for ${currentPersonName}`, 'success');
+        setTimeout(() => refreshHistory(), 2000);
+      } else {
+        toast('Summary generated (not linked — no person recognized)', 'warning');
+      }
+    } else {
+      toast('Summarize error: ' + json.error, 'error');
+    }
+  } catch(e) {
+    toast('Network error: ' + e.message, 'error');
+  } finally {
+    btn.disabled  = false;
+    btn.innerHTML = '🧠 Summarize & Save';
+    document.getElementById('savingIndicator').style.display = 'none';
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// REGISTER MODAL
+// ─────────────────────────────────────────────────────────────────────────────
+async function openRegisterModal() {
+  document.getElementById('registerModal').classList.add('open');
+  document.getElementById('capturePreviewImg').style.display = 'none';
+  document.getElementById('modalVideo').style.display = '';
+  document.getElementById('btnRetake').disabled    = true;
+  document.getElementById('btnSubmitReg').disabled = true;
+  document.getElementById('regName').value = '';
+  document.getElementById('regRole').value = '';
+  document.getElementById('registerStatusMsg').textContent = '';
+  snapshotDataUrl = null;
+
+  try {
+    modalStream = await navigator.mediaDevices.getUserMedia({
+      video: { width: 640, height: 480, facingMode: 'user' },
+    });
+    document.getElementById('modalVideo').srcObject = modalStream;
+  } catch(e) {
+    document.getElementById('registerStatusMsg').textContent = 'Camera unavailable: ' + e.message;
+  }
+}
+
+function closeRegisterModal() {
+  document.getElementById('registerModal').classList.remove('open');
+  if (modalStream) {
+    modalStream.getTracks().forEach(t => t.stop());
+    modalStream = null;
+  }
+}
+
+function captureSnapshot() {
+  const video  = document.getElementById('modalVideo');
+  const canvas = document.getElementById('captureCanvas');
+  canvas.width  = video.videoWidth  || 640;
+  canvas.height = video.videoHeight || 480;
+  canvas.getContext('2d').drawImage(video, 0, 0);
+  snapshotDataUrl = canvas.toDataURL('image/jpeg', 0.9);
+
+  const img   = document.getElementById('capturePreviewImg');
+  img.src     = snapshotDataUrl;
+  img.style.display = '';
+  video.style.display = 'none';
+
+  document.getElementById('btnRetake').disabled    = false;
+  document.getElementById('btnSubmitReg').disabled = false;
+  document.getElementById('registerStatusMsg').textContent = '✓ Snapshot captured — fill in the name and submit';
+}
+
+function retakeSnapshot() {
+  snapshotDataUrl = null;
+  document.getElementById('capturePreviewImg').style.display = 'none';
+  document.getElementById('modalVideo').style.display        = '';
+  document.getElementById('btnRetake').disabled    = true;
+  document.getElementById('btnSubmitReg').disabled = true;
+  document.getElementById('registerStatusMsg').textContent   = '';
+}
+
+async function submitRegistration() {
+  const name = document.getElementById('regName').value.trim();
+  const role = document.getElementById('regRole').value.trim();
+  const msg  = document.getElementById('registerStatusMsg');
+
+  if (!name) { msg.textContent = '⚠ Please enter a name'; msg.style.color = 'var(--orange)'; return; }
+  if (!snapshotDataUrl) { msg.textContent = '⚠ Please capture a snapshot first'; return; }
+
+  const btn = document.getElementById('btnSubmitReg');
+  btn.disabled  = true;
+  btn.innerHTML = '<span class="spinner"></span> Registering…';
+  msg.textContent = '';
+
+  try {
+    const res  = await fetch(`${API}/api/face/register`, {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ name, role, image_base64: snapshotDataUrl }),
+    });
+    const json = await res.json();
+
+    if (json.success) {
+      msg.style.color = 'var(--green)';
+      msg.textContent = `✓ ${name} registered successfully!`;
+      toast(`${name} registered`, 'success');
+      setTimeout(closeRegisterModal, 1500);
+    } else {
+      msg.style.color = 'var(--red)';
+      msg.textContent = '✗ ' + json.error;
+    }
+  } catch(e) {
+    msg.style.color = 'var(--red)';
+    msg.textContent = 'Network error: ' + e.message;
+  } finally {
+    btn.disabled  = false;
+    btn.innerHTML = 'Register Person';
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// TOAST HELPER
+// ─────────────────────────────────────────────────────────────────────────────
+function toast(message, type = 'info') {
+  const container = document.getElementById('toastContainer');
+  const el        = document.createElement('div');
+  el.className    = `toast ${type}`;
+
+  const icons = { success: '✓', error: '✗', warning: '⚠', info: 'ℹ' };
+  el.innerHTML = `
+    <div class="toast-title">${icons[type] || 'ℹ'} ${type.charAt(0).toUpperCase() + type.slice(1)}</div>
+    <div>${escHtml(message)}</div>
+  `;
+
+  container.appendChild(el);
+  setTimeout(() => el.remove(), 4200);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// UTILITY
+// ─────────────────────────────────────────────────────────────────────────────
+function escHtml(str) {
+  return String(str)
+    .replace(/&/g,'&amp;')
+    .replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;')
+    .replace(/\n/g,'<br>');
+}
+
+// Close modal on overlay click
+document.getElementById('registerModal').addEventListener('click', function(e) {
+  if (e.target === this) closeRegisterModal();
+});
+
+// Auto-start camera on load
+window.addEventListener('load', () => {
+  toast('FaceRecall ready — start the camera', 'info');
+});
+</script>
+</body>
+</html>

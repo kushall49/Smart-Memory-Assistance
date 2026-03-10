@@ -1,0 +1,23 @@
+# ─── Face Recognition ────────────────────────────────────────────────────────
+opencv-python>=4.8.0
+numpy>=1.26.0
+pymongo>=4.6.0
+facenet-pytorch>=2.5.3
+mtcnn>=0.1.1
+Pillow>=10.0.0
+torch>=2.1.0
+torchvision>=0.16.0
+
+# ─── Audio Transcription ─────────────────────────────────────────────────────
+openai-whisper
+groq
+
+# ─── Web API Server ───────────────────────────────────────────────────────────
+fastapi>=0.109.0
+uvicorn[standard]>=0.27.0
+python-multipart>=0.0.9
+aiofiles>=23.2.1
+
+# ─── Config / Utilities ──────────────────────────────────────────────────────
+python-dotenv>=1.0.0
+certifi>=2024.2.2
