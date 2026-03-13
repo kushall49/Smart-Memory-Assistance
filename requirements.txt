@@ -11,6 +11,7 @@ torchvision>=0.16.0
 # ─── Audio Transcription ─────────────────────────────────────────────────────
 openai-whisper
 groq
+imageio-ffmpeg>=0.5.1
 
 # ─── Web API Server ───────────────────────────────────────────────────────────
 fastapi>=0.109.0

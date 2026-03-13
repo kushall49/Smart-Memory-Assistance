@@ -17,6 +17,7 @@ env/
 temp_audio/
 *.webm
 *.wav
+.runtime_bin/
 
 # Model weights cache (downloaded automatically)
 .cache/

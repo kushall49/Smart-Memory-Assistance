@@ -12,6 +12,8 @@ Date: 2026
 import os
 import json
 import warnings
+import shutil
+import subprocess
 from pathlib import Path
 from typing import Optional, Dict, Any, Union, List
 from datetime import timedelta
@@ -25,6 +27,57 @@ except ImportError:
     raise ImportError(
         "Whisper is not installed. Please install it using: pip install openai-whisper"
     )
+
+
+def _resolve_ffmpeg_executable() -> Optional[str]:
+    """Resolve a usable ffmpeg executable path for Whisper audio decoding."""
+    ffmpeg_path = shutil.which("ffmpeg")
+    if ffmpeg_path:
+        return ffmpeg_path
+
+    # Fallback to imageio-ffmpeg bundle if available.
+    try:
+        import imageio_ffmpeg
+        candidate = imageio_ffmpeg.get_ffmpeg_exe()
+        if candidate and Path(candidate).exists():
+            return str(candidate)
+    except Exception:
+        pass
+
+    return None
+
+
+def _patch_whisper_audio_loader(ffmpeg_executable: str) -> None:
+    """
+    Monkey-patch Whisper's load_audio to use an absolute ffmpeg path.
+
+    This avoids Windows WinError 2 when `ffmpeg` is not globally on PATH.
+    """
+    import numpy as np
+    import whisper.audio as wa
+
+    def _load_audio_with_explicit_ffmpeg(file: str, sr: int = wa.SAMPLE_RATE):
+        cmd = [
+            ffmpeg_executable,
+            "-nostdin",
+            "-threads", "0",
+            "-i", file,
+            "-f", "s16le",
+            "-ac", "1",
+            "-acodec", "pcm_s16le",
+            "-ar", str(sr),
+            "-",
+        ]
+        try:
+            out = subprocess.run(cmd, capture_output=True, check=True).stdout
+        except subprocess.CalledProcessError as e:
+            raise RuntimeError(f"Failed to load audio: {e.stderr.decode()}") from e
+
+        return np.frombuffer(out, np.int16).flatten().astype(np.float32) / 32768.0
+
+    # Patch both module-level aliases used by Whisper internals.
+    wa.load_audio = _load_audio_with_explicit_ffmpeg
+    whisper.load_audio = _load_audio_with_explicit_ffmpeg
 
 
 class AudioTranscriber:
@@ -67,6 +120,12 @@ class AudioTranscriber:
     def _load_model(self) -> None:
         """Load the Whisper model into memory."""
         try:
+            ffmpeg_executable = _resolve_ffmpeg_executable()
+            if ffmpeg_executable:
+                _patch_whisper_audio_loader(ffmpeg_executable)
+            else:
+                print("Warning: ffmpeg not found. Audio transcription may fail with WinError 2.")
+
             self.model = whisper.load_model(self.model_name, device=self.device)
             print(f"Model '{self.model_name}' loaded successfully.")
         except Exception as e:

@@ -15,6 +15,7 @@ import uuid
 import tempfile
 import logging
 import shutil
+import stat
 from pathlib import Path
 from datetime import datetime
 from typing import Optional, List
@@ -121,6 +122,44 @@ TEMP_DIR = BASE_DIR / "temp_audio"
 TEMP_DIR.mkdir(exist_ok=True)
 
 
+def _ensure_ffmpeg_available() -> Optional[str]:
+    """
+    Ensure the `ffmpeg` CLI command is available for Whisper.
+
+    Whisper launches `ffmpeg` as a subprocess by command name, so on Windows
+    it fails with WinError 2 when ffmpeg.exe is not on PATH.
+    """
+    existing = shutil.which("ffmpeg")
+    if existing:
+        return existing
+
+    try:
+        import imageio_ffmpeg
+        bundled = Path(imageio_ffmpeg.get_ffmpeg_exe())
+    except Exception:
+        return None
+
+    if not bundled.exists():
+        return None
+
+    runtime_bin = BASE_DIR / ".runtime_bin"
+    runtime_bin.mkdir(exist_ok=True)
+
+    shim_name = "ffmpeg.exe" if os.name == "nt" else "ffmpeg"
+    shim = runtime_bin / shim_name
+
+    try:
+        if (not shim.exists()) or (shim.stat().st_size != bundled.stat().st_size):
+            shutil.copy2(str(bundled), str(shim))
+        if os.name != "nt":
+            shim.chmod(shim.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    except Exception:
+        return None
+
+    os.environ["PATH"] = f"{runtime_bin}{os.pathsep}{os.environ.get('PATH', '')}"
+    return shutil.which("ffmpeg")
+
+
 # ═════════════════════════════════════════════════════════════════════════════
 # STARTUP EVENT — preload all heavy models ONCE
 # ═════════════════════════════════════════════════════════════════════════════
@@ -192,6 +231,12 @@ async def startup_event():
 
     # ── 5. Whisper Audio Transcriber ──────────────────────────────────────
     try:
+        ffmpeg_path = _ensure_ffmpeg_available()
+        if ffmpeg_path:
+            logger.info(f"ffmpeg available: {ffmpeg_path}")
+        else:
+            logger.warning("ffmpeg not found. Install with: winget install Gyan.FFmpeg")
+
         model_size = os.getenv("WHISPER_MODEL", "base")
         logger.info(f"Loading Whisper model '{model_size}'...")
         audio_transcriber = AudioTranscriber(model_name=model_size, device="cpu")
@@ -203,7 +248,7 @@ async def startup_event():
     # ── 6. Groq LLaMA Summarizer ──────────────────────────────────────────
     try:
         groq_key = os.getenv("GROQ_API_KEY")
-        if not groq_key:
+        if not groq_key or groq_key.strip().lower().startswith("your_"):
             raise ValueError("GROQ_API_KEY not set in .env")
         logger.info("Initializing Groq LLaMA summarizer...")
         text_summarizer = TextSummarizer(api_key=groq_key)
@@ -693,7 +738,10 @@ async def summarize_and_save(body: SummarizeRequest, background_tasks: Backgroun
 
     except Exception as e:
         logger.error(f"summarize error: {e}", exc_info=True)
-        return _err_response(f"Summarization failed: {str(e)}")
+        err_text = str(e)
+        if "401" in err_text or "invalid_api_key" in err_text.lower() or "invalid api key" in err_text.lower():
+            return _err_response("Summarization failed: invalid GROQ_API_KEY. Update .env with a valid Groq key and restart server.")
+        return _err_response(f"Summarization failed: {err_text}")
 
 
 def _save_session(person_id: str, person_name: str, transcript: str, summary: str):

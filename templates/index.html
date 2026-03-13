@@ -199,7 +199,8 @@ header {
   inset: 0;
   width: 100%; height: 100%;
   object-fit: cover;
-  display: none; /* hidden, canvas shows the feed */
+  display: block;
+  z-index: 1;
 }
 
 #cameraCanvas {
@@ -207,6 +208,8 @@ header {
   inset: 0;
   width: 100%; height: 100%;
   object-fit: cover;
+  z-index: 2;
+  pointer-events: none;
 }
 
 /* Scanning overlay when no face detected */
@@ -977,21 +980,43 @@ setInterval(checkHealth, 30_000);
 // ─────────────────────────────────────────────────────────────────────────────
 async function startCamera() {
   try {
-    cameraStream = await navigator.mediaDevices.getUserMedia({
-      video: { width: 640, height: 480, facingMode: 'user' },
-      audio: false,
-    });
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      throw new Error('Camera API not supported in this browser');
+    }
+
+    // getUserMedia requires HTTPS, except for localhost/127.0.0.1.
+    const host = window.location.hostname;
+    const isLocalhost = host === 'localhost' || host === '127.0.0.1';
+    if (window.location.protocol !== 'https:' && !isLocalhost) {
+      throw new Error('Open app on https:// or http://localhost:8000 for camera access');
+    }
+
+    // First try tuned constraints, then fallback to the browser default camera.
+    try {
+      cameraStream = await navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: { ideal: 'user' } },
+        audio: false,
+      });
+    } catch {
+      cameraStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    }
+
     const video     = document.getElementById('cameraVideo');
     const canvas    = document.getElementById('cameraCanvas');
     video.srcObject = cameraStream;
-    await video.play();
 
-    // Match canvas size to video
-    video.onloadedmetadata = () => {
+    const initCanvasAndLoop = () => {
       canvas.width  = video.videoWidth;
       canvas.height = video.videoHeight;
       drawVideoLoop(video, canvas);
     };
+
+    // Avoid race: metadata may already be ready by the time play() resolves.
+    video.onloadedmetadata = initCanvasAndLoop;
+    await video.play();
+    if (video.readyState >= 1 && video.videoWidth > 0 && video.videoHeight > 0) {
+      initCanvasAndLoop();
+    }
 
     document.getElementById('btnStartCam').disabled = true;
     document.getElementById('btnStopCam').disabled  = false;
@@ -1002,7 +1027,14 @@ async function startCamera() {
     recognizeTimer = setInterval(() => recognizeFrame(video, canvas), 1500);
     toast('Camera started', 'success');
   } catch(e) {
-    toast('Camera error: ' + e.message, 'error');
+    const known = {
+      NotAllowedError: 'Camera permission denied. Allow camera in browser site settings.',
+      NotFoundError: 'No camera device found on this system.',
+      NotReadableError: 'Camera is busy in another app (Zoom/Teams/Meet). Close it and retry.',
+      OverconstrainedError: 'Requested camera settings not supported. Retry with a different camera.',
+      SecurityError: 'Blocked by browser security policy. Use localhost or HTTPS.',
+    };
+    toast('Camera error: ' + (known[e.name] || e.message || 'Unknown camera issue'), 'error');
   }
 }
 
@@ -1029,7 +1061,12 @@ function drawVideoLoop(video, canvas) {
   const ctx = canvas.getContext('2d');
   function loop() {
     if (!cameraStream) return;
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    } else {
+      // Keep overlay transparent until video frames are available.
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
     requestAnimationFrame(loop);
   }
   requestAnimationFrame(loop);
